@@ -36,8 +36,7 @@ MIN_AGE = 18              # a minor cannot sign a loan contract
 MAX_UTILIZATION = 10      # above 10 the value is not a ratio
 MIN_INCOME = 100          # below 100 a monthly income cannot pay a debt
 
-# Indicators added by clean_data. Each one marks rows whose value is replaced,
-# because the replacement would otherwise hide that those rows behave differently.
+# Indicators added by clean_data. Each one marks rows whose value is replaced
 FLAGS = [
     "income_missing",
     "dependents_missing",
@@ -46,7 +45,7 @@ FLAGS = [
     "low_income_flag",
 ]
 
-# Final feature vector: the 10 original variables plus the 5 indicators
+# The 10 original variables plus the 5 indicators
 ORIGINAL_FEATURES = [
     "RevolvingUtilizationOfUnsecuredLines",
     "age",
@@ -74,8 +73,8 @@ def clean_data(df):
     income = out["MonthlyIncome"]
     utilization = out["RevolvingUtilizationOfUnsecuredLines"]
 
-    # 1. Indicators first: once the values are replaced we could not tell
-    #    which rows had a code, a missing value or an impossible value.
+    # Indicators first: once the values are replaced we could not tell
+    # which rows had a code, a missing value or an impossible value.
     out["income_missing"] = income.isna().astype(int)
     out["dependents_missing"] = out["NumberOfDependents"].isna().astype(int)
     out["late_code_flag"] = out[LATE_COLS].isin(LATE_CODES).any(axis=1).astype(int)
@@ -83,18 +82,18 @@ def clean_data(df):
     # A missing income compares as False, so this flag only marks declared incomes 0-99
     out["low_income_flag"] = (income < MIN_INCOME).astype(int)
 
-    # 2. Impossible age
+    # Impossible age
     out.loc[out["age"] < MIN_AGE, "age"] = np.nan
 
-    # 3. Codes 96 and 98 in the late-payment counters
+    # Codes 96 and 98 in the late-payment counters
     for col in LATE_COLS:
         out.loc[out[col].isin(LATE_CODES), col] = np.nan
 
-    # 4. Utilization above 10 is a balance recorded in the wrong field
+    # Utilization above 10 is a balance recorded in the wrong field
     out.loc[utilization > MAX_UTILIZATION, "RevolvingUtilizationOfUnsecuredLines"] = np.nan
 
-    # 5. Without a usable income (missing or below 100) DebtRatio holds a debt
-    #    amount instead of a ratio. MonthlyIncome itself is kept as declared.
+    # Without a usable income (missing or below 100) DebtRatio holds a debt
+    # amount instead of a ratio. MonthlyIncome itself is kept as declared.
     no_ratio = income.isna() | (income < MIN_INCOME)
     out.loc[no_ratio, "DebtRatio"] = np.nan
 
