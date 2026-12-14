@@ -1,6 +1,6 @@
 # Credit default prediction (Give Me Some Credit)
 
-Continuous assessment project for Machine Learning [P375], CUNEF Universidad. Initial submission (corrected): business problem, data source, scientific formulation and exploratory data analysis (EDA).
+Continuous assessment project for Machine Learning [P375], CUNEF Universidad. Final submission: business problem, data source, formulation, exploratory data analysis (EDA, corrected after the initial submission), approach and metrics, partition, feature engineering, model comparison, hyperparameter selection, final evaluation and conclusions.
 
 **Repository:** https://github.com/CarlosCUNEF/machine_learning_assignment
 
@@ -133,18 +133,9 @@ The model uses 15 features: the 10 original variables and 5 indicators created i
 
 The feature selection of the final submission may drop some of them. In particular `dependents_missing` adds little beyond `income_missing`.
 
-### Metrics
+### Approach, metrics and validation
 
-Accuracy is a poor metric here. A model that predicts "no default" for every borrower would be right 93.3% of the time and would detect no defaulter. We will compare models with PR-AUC (average precision), which focuses on the minority class, and ROC-AUC, which is the usual ranking metric in credit scoring and the one used in the Kaggle competition. We will also report recall at a fixed precision, because missing a defaulter costs the bank more than reviewing a good borrower by hand. The final submission will justify the choice of the main metric in detail.
-
-### Validation strategy
-
-- Stratified train/test split, 80/20, with a fixed seed. Stratification keeps the 6.68% default rate in both parts. The test set is used once, for the final evaluation.
-- Model comparison and hyperparameter search with stratified 5-fold cross-validation on the training set only.
-- Every step that learns a value from the data (median imputation, caps, logarithm, scaling) goes inside a scikit-learn `Pipeline`. It is refitted on the training folds of each split, so it never sees the validation fold or the test set.
-- The fixed-rule cleaning of `src/cleaning.py` learns nothing from the data, so it is applied to the whole file before the split.
-- The 609 duplicated rows (0.41%) are kept. A copy can fall in train and another in test; with 0.41% of the rows the effect on the metrics is negligible.
-- The data has no dates, so a temporal split is not possible. The test set measures performance on borrowers of the same period, not on future ones.
+The metrics are PR-AUC (main) and ROC-AUC, and models are compared with 5-fold cross-validation on an 80% training set. Sections 5 and 6 explain and justify both choices.
 
 ## 4. Exploratory data analysis
 
@@ -162,28 +153,80 @@ The full analysis is in `notebooks/01_EDA.ipynb`. Each section ends with its con
 
 ### What is applied now and what after the split
 
-Rules with a fixed threshold (an age below 18, the codes 96 and 98, utilization above 10, an income below 100) and the five indicators are applied in the EDA and saved in `src/cleaning.py`. Transformations that learn a value from the data (median imputation, capping at the 99th percentile, the logarithm of income after capping) will be fitted on the training set only in the final submission and then applied to the test set.
+Rules with a fixed threshold (an age below 18, the codes 96 and 98, utilization above 10, an income below 100) and the five indicators are applied in the EDA and saved in `src/cleaning.py`. Transformations that learn a value from the data (median imputation, capping at the 99th percentile, the logarithm of income after capping) are fitted on the training set only, inside the modelling pipeline (section 6), and then applied to the test set.
 
-## 5. Notebooks and code
+## 5. Approach and evaluation metrics
+
+Notebook: `02_feature_engineering.ipynb`, section 1.
+
+The bank uses the probability of default to rank applicants and to compute provisions, so we compare models by how well they rank borrowers. The decision threshold is set at the end.
+
+Accuracy is not useful: predicting "no default" for everybody gives 93%. The main metric is PR-AUC, which only rewards finding the defaulters; a random model scores the default rate, 0.067. ROC-AUC is the secondary metric because it is the standard in credit scoring and the metric of the Kaggle competition. Precision, recall and calibration are computed only for the final model, with a threshold chosen on train.
+
+We don't resample the minority class, because the model's outputs would stop being probabilities of default. Class weights are tried as a hyperparameter instead.
+
+## 6. Dataset partition and evaluation protocol
+
+Notebook: `02_feature_engineering.ipynb`, sections 2 to 4. Code: `src/modeling.py`.
+
+20% of the data is held out as a test set and used once, in notebook 04. The other 80% is used for feature engineering, model comparison, hyperparameters and the threshold, always with the same stratified 5-fold cross-validation. With several models and many hyperparameters to compare, five estimates per model are more reliable than a single validation set. The split is stratified to keep the 6.7% default rate in both parts, and random because the data has no dates or customer IDs.
+
+About 2% of the test rows have an identical copy in train. They are near-empty profiles that no model can tell apart, so they come from the data and are not a leak. We keep them and also report the final result without them.
+
+The preprocessing decided in the EDA (caps at the 99th percentile, median imputation, log of income) is done by the class `Preprocessor`, placed in a `make_pipeline` with the model as in the course notebooks. It learns its values in `fit`, so inside cross-validation they come only from the training folds. We wrote the class because scikit-learn has no step that caps at a percentile learned from train.
+
+`evaluate` returns PR-AUC and ROC-AUC on the validation folds and on the training folds, to spot overfitting. A model that always predicts the default rate scores 0.067 and 0.5, the floor every candidate has to beat.
+
+## 7. Feature engineering
+
+### 7.1 Transformations
+
+_Pending (Alejandro Alcázar, `02_feature_engineering.ipynb`, section 6)._
+
+### 7.2 Feature selection
+
+_Pending._
+
+## 8. Base model and candidate algorithms
+
+_Pending (Gregorio Atares, `03_modeling.ipynb`)._
+
+## 9. Hyperparameter selection
+
+_Pending._
+
+## 10. Final training and evaluation
+
+_Pending (`04_final_evaluation.ipynb`)._
+
+## 11. Conclusions
+
+_Pending._
+
+## 12. Notebooks and code
 
 Notebooks are numbered in the order they have to be run.
 
 | File | Content |
 |---|---|
 | `notebooks/01_EDA.ipynb` | Exploratory data analysis: inspection, distributions, missing values, errors, outliers, distributions after cleaning, relationship with the target, final feature vector |
-| `src/cleaning.py` | `clean_data` and `load_clean_data`: the fixed-rule cleaning and the five indicators decided in `01_EDA`, reused by the later notebooks |
+| `notebooks/02_feature_engineering.ipynb` | Approach and metrics, partition, preprocessing pipeline, evaluation protocol, transformations |
+| `src/cleaning.py` | `clean_data` and `load_clean_data`: the fixed-rule cleaning and the five indicators decided in `01_EDA` |
+| `src/modeling.py` | `split_data`, `Preprocessor`, `make_model`, `evaluate`, `oof_proba`: the partition, preprocessing and evaluation shared by notebooks 02 to 04 |
 
-The final submission will add one notebook per stage with the same naming format (for example `02_feature_engineering.ipynb` and `03_modeling.ipynb`). Each of them starts with:
+Every notebook from 02 on starts with:
 
 ```python
 import sys
 sys.path.append("..")
 from src.cleaning import load_clean_data
+from src.modeling import split_data, make_model, evaluate
 
 df = load_clean_data()
+X_train, X_test, y_train, y_test = split_data(df)
 ```
 
-## 6. Repository structure and reproduction
+## 13. Repository structure and reproduction
 
 ```
 ├── README.md
@@ -191,17 +234,19 @@ df = load_clean_data()
 ├── .gitignore
 ├── data/            # empty in the repo: place cs-training.csv here
 ├── notebooks/
-│   └── 01_EDA.ipynb
+│   ├── 01_EDA.ipynb
+│   └── 02_feature_engineering.ipynb
 └── src/
     ├── __init__.py
-    └── cleaning.py
+    ├── cleaning.py
+    └── modeling.py
 ```
 
 To reproduce the analysis:
 
 1. Download `cs-training.csv` from the Kaggle competition (you need to accept its rules) and save it in `data/`. The contents of that folder are excluded in `.gitignore`.
-2. Create an environment with Python 3.11 or later and install the pinned versions: `pip install -r requirements.txt`. The notebook was run end to end with Python 3.13 and these versions.
-3. Run `notebooks/01_EDA.ipynb` from its own folder (Restart & Run All).
+2. Create an environment with Python 3.11 or later and install the pinned versions: `pip install -r requirements.txt`. The notebooks were run end to end with Python 3.13 and these versions.
+3. Run the notebooks in order from the `notebooks/` folder (Restart & Run All).
 
 ## Sources
 
