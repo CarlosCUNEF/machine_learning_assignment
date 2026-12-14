@@ -181,7 +181,24 @@ The preprocessing decided in the EDA (caps at the 99th percentile, median imputa
 
 ### 7.1 Transformations
 
-_Pending (Alejandro Alcázar, `02_feature_engineering.ipynb`, section 6)._
+Notebook: `02_feature_engineering.ipynb`, section 6. Code: `src/features.py`.
+
+We tested 13 new variables built from the clean data: logarithms of the late-payment counters and of the utilization, thresholds of utilization (above 75% and above 100%), a weighted sum of late payments, indicators of any late payment, ratios of debt, income and age, and an interaction between utilization and late payments. They are fixed formulas that learn nothing from the data, so they are created inside the pipeline (`features_step` of `make_model`) and cannot leak information from the test set. They are in `src/features.py` so that notebooks 03 and 04 can reuse them.
+
+Each variable is compared with the same model without it, fold by fold, on the training set. We use two reference models, because a variable can help one type of model and not the other: a logistic regression, which only learns linear effects, and gradient boosting, which finds non-linear effects and interactions by itself. A variable is kept if, for at least one of them, PR-AUC improves by at least 0.001 on average and in at least 4 of the 5 folds, and ROC-AUC does not fall by more than 0.003.
+
+Four variables are kept:
+
+| Variable | What it does | Model it helps |
+|---|---|---|
+| `log_late` | log of the three late-payment counters | Logistic regression (PR-AUC +0.002) |
+| `log_util` | log of the utilization of revolving credit | Logistic regression (PR-AUC +0.005) |
+| `util_bins` | utilization above 75% and above 100% | Logistic regression (PR-AUC +0.002) |
+| `late_severity` | 1 × late 30-59 + 2 × late 60-89 + 3 × late 90 or more | Gradient boosting (PR-AUC +0.003) |
+
+The other nine are dropped, because they repeat information that the models already have (indicators of any late payment, the log of the debt ratio), because the gain is below 0.001 or is not consistent across folds (debt payment, income per person, lines per year of age, age and dependents), or because they worsen the model (the interaction of utilization and late payments).
+
+With the four variables together, the cross-validated PR-AUC rises from 0.378 to 0.387 in the logistic regression and from 0.397 to 0.400 in gradient boosting. ROC-AUC does not change and the gap between the training and the validation score does not grow. The gain is modest: the original variables already carry most of the information, so we expect the choice of the model and its hyperparameters to matter more. Whether the final model uses these variables is decided in section 7.2, together with the algorithm.
 
 ### 7.2 Feature selection
 
@@ -213,6 +230,7 @@ Notebooks are numbered in the order they have to be run.
 | `notebooks/02_feature_engineering.ipynb` | Approach and metrics, partition, preprocessing pipeline, evaluation protocol, transformations |
 | `src/cleaning.py` | `clean_data` and `load_clean_data`: the fixed-rule cleaning and the five indicators decided in `01_EDA` |
 | `src/modeling.py` | `split_data`, `Preprocessor`, `make_model`, `evaluate`, `oof_proba`: the partition, preprocessing and evaluation shared by notebooks 02 to 04 |
+| `src/features.py` | `make_features_step` and the 13 candidate variables of section 6 of notebook 02, with the 4 kept in `KEPT` |
 
 Every notebook from 02 on starts with:
 
@@ -239,6 +257,7 @@ X_train, X_test, y_train, y_test = split_data(df)
 └── src/
     ├── __init__.py
     ├── cleaning.py
+    ├── features.py
     └── modeling.py
 ```
 
