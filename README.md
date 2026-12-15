@@ -1,7 +1,5 @@
 # Credit default prediction (Give Me Some Credit)
 
-Machine Learning [P375] project, CUNEF Universidad.
-
 Repository: https://github.com/CarlosCUNEF/machine_learning_assignment
 
 ## Authors
@@ -31,7 +29,11 @@ The size of the problem:
 
 A good scoring system also has a social side: it can lend to people with a short credit history and a good repayment profile, whom rigid criteria would exclude.
 
-The model supports one business decision: whom to grant credit and on what terms.
+### How the bank would use the model
+
+The model gives each applicant a probability of default. The bank uses it in three ways: to approve or reject the application, to price the loan, and to compute the provision of every loan it grants.
+
+The approval decision can fail in two directions, with different costs. Approving a borrower who defaults costs the part of the loan that is not recovered (LGD × EAD). Rejecting a borrower who would have paid costs the margin on that loan and, possibly, the customer. The bank sets its cutoff by weighing these two costs (section 9.2).
 
 ### What a credit model must satisfy
 
@@ -57,115 +59,49 @@ Gradient boosting and similar models learn interactions and non-linear shapes fr
 
 ## 2. Data
 
-The dataset is *Give Me Some Credit*, a Kaggle featured competition sponsored by Credit Fusion that ran from 19 September to 15 December 2011: https://www.kaggle.com/competitions/GiveMeSomeCredit. It has four files: `cs-training.csv` (150,000 labelled rows), `cs-test.csv` (no labels), `sampleEntry.csv` and `Data Dictionary.xls`. We use only `cs-training.csv`. The test file has no labels, so we make our own train/test split.
+The data comes from *Give Me Some Credit*, a Kaggle competition of 2011 [13]: https://www.kaggle.com/competitions/GiveMeSomeCredit. We use `cs-training.csv`, with 150,000 labelled borrowers. The competition's test file has no labels, and we make our own split. The license is "Subject to Competition Rules", which forbid sharing the data outside the team: `data/` is empty in the repository and in the ZIP.
 
-### License and terms of use
+| Variable | Description | Missing |
+|---|---|---|
+| `SeriousDlqin2yrs` (target) | 90 days or more past due within the next two years | 0% |
+| `RevolvingUtilizationOfUnsecuredLines` | Balance on credit cards and personal lines divided by their limits | 0% |
+| `age` | Age in years | 0% |
+| `NumberOfTime30-59DaysPastDueNotWorse` | Times 30-59 days past due in the last two years | 0% |
+| `NumberOfTime60-89DaysPastDueNotWorse` | Times 60-89 days past due in the last two years | 0% |
+| `NumberOfTimes90DaysLate` | Times 90 days or more past due | 0% |
+| `DebtRatio` | Monthly debt payments and living costs divided by monthly income | 0% |
+| `MonthlyIncome` | Monthly income, currency not stated | 19.8% |
+| `NumberOfOpenCreditLinesAndLoans` | Open loans and lines of credit | 0% |
+| `NumberRealEstateLoansOrLines` | Mortgages and real estate loans, including home equity lines | 0% |
+| `NumberOfDependents` | Dependents in the family | 2.6% |
 
-The Kaggle page gives the license as "Subject to Competition Rules". To download the files you have to join the competition and accept its rules, which forbid sharing the data outside the team and grant no open license. We use the data only for this course project and do not redistribute it: `.gitignore` excludes the contents of `data/`, and the folder is empty in the ZIP. Anyone reproducing the project has to download the file from Kaggle.
+The data is real, with real errors and missing values, and every variable is numeric. Its limits affect the conclusions: there are only 10 variables and no dates, the institution, country and currency are unknown, and the data is about 15 years old.
 
-### Data dictionary
+The file also has a selection bias. It contains only borrowers who were granted credit, because the repayment of rejected applicants was never observed. A model trained on accepted borrowers can perform worse and give biased estimates when applied to all applicants [11][12]. Correcting this (reject inference) needs the rejected applications, which we do not have, so our results hold for a population like the one in the file.
 
-The descriptions come from `Data Dictionary.xls`, and the last two columns from our EDA (`notebooks/01_EDA.ipynb`).
+## 3. Problem formulation and metrics
 
-| Variable | Type | Description | Missing | Problems found in the EDA |
-|---|---|---|---|---|
-| `SeriousDlqin2yrs` | binary (target) | Person experienced 90 days past due delinquency or worse in the next two years | 0% | 6.68% positives: imbalanced |
-| `RevolvingUtilizationOfUnsecuredLines` | ratio | Total balance on credit cards and personal lines of credit (except real estate and instalment debt) divided by the sum of credit limits | 0% | 241 values above 10, up to 50,708 |
-| `age` | integer, years | Age of the borrower | 0% | One age of 0 |
-| `NumberOfTime30-59DaysPastDueNotWorse` | count | Times the borrower was 30-59 days past due, but no worse, in the last two years | 0% | Codes 96 and 98 in 269 rows |
-| `DebtRatio` | ratio | Monthly debt payments, alimony and living costs divided by monthly gross income | 0% | Holds a debt amount when the income is missing or below 100 (32,008 rows) |
-| `MonthlyIncome` | real, currency not stated | Monthly income | 19.82% | 1,634 incomes of 0 and 643 between 1 and 99; maximum 3,008,750 |
-| `NumberOfOpenCreditLinesAndLoans` | count | Number of open loans (instalment, like car loan or mortgage) and lines of credit (credit cards) | 0% | Long right tail, up to 58 |
-| `NumberOfTimes90DaysLate` | count | Times the borrower was 90 days or more past due | 0% | Codes 96 and 98 in 269 rows |
-| `NumberRealEstateLoansOrLines` | count | Number of mortgage and real estate loans, including home equity lines of credit | 0% | Long right tail, up to 54 |
-| `NumberOfTime60-89DaysPastDueNotWorse` | count | Times the borrower was 60-89 days past due, but no worse, in the last two years | 0% | Codes 96 and 98 in 269 rows |
-| `NumberOfDependents` | count | Number of dependents in the family, excluding the borrower | 2.62% | Always missing together with the income |
+We treat the problem as supervised binary classification. Each row is a borrower, and the model estimates the probability that the borrower is 90 days or more past due in the next two years (`SeriousDlqin2yrs`). That probability is the PD the bank needs for pricing and provisions. 10,026 of the 150,000 borrowers (6.68%) default, so the classes are strongly imbalanced.
 
-The CSV also has a first column with the row number, which we drop.
+The metrics are chosen in `02_feature_engineering.ipynb`, section 1. Accuracy is useless here: predicting "no default" for everybody is right 93% of the time and finds no defaulter. The main metric is PR-AUC (average precision). It summarises, over every cutoff, the precision (the share of flagged applicants who default) and the recall (the share of defaulters the model flags). A model without information scores the default rate, 0.067.
 
-### Advantages
+ROC-AUC is the secondary metric, because it is the standard in credit scoring and the metric of the Kaggle competition. With 93% good customers it looks optimistic: our final model scores 0.869, while 60% of the applicants it flags at the chosen cutoff would have repaid. F1, precision and recall depend on a cutoff, which is a business decision. They are computed only for the final model, with a cutoff chosen on train (section 9.2). At the default cutoff of 0.5, F1 would rank Naive Bayes first among the candidates (`03_modeling.ipynb`, section 4).
 
-- The data is real, with real errors, missing values and extreme values, which gives the EDA substance.
-- The size is manageable.
-- All variables are numeric, and every algorithm of the course applies directly.
-- The business problem is clear and fits the profile of CUNEF.
-- The class imbalance (6.68% positives) makes the choice of metric a real decision.
-
-### Disadvantages
-
-- There are only 10 variables, which limits feature engineering (section 6).
-- There are no categorical variables and no dates. Without dates, a temporal validation is not possible.
-- The origin is opaque: the institution, country, currency and observation dates are unknown.
-- The data is from around 2011, after the financial crisis. Behaviour and default rates may have changed since.
-- The dataset has been heavily worked on in Kaggle, which leaves little novelty.
-- The test file has no labels.
-- Selection bias, explained next.
-
-### Selection bias
-
-The file contains only borrowers who were granted credit. Rejected applicants are missing, because their repayment was never observed. A model trained on accepted borrowers learns how they default. Research on credit scoring shows that applying it to all applicants can degrade its performance and bias its estimates [11][12]. Correcting this (reject inference) needs the rejected applications, which we do not have. Our results are therefore valid for a population like the one in the file, and using the model on a wider population would need new data.
-
-## 3. Problem formulation and approach
-
-We treat credit scoring as supervised binary classification. Each row is a borrower, and the model estimates whether that borrower will have a serious delinquency in the next two years. The output we need is a probability, the PD, because the bank uses it to set terms and provisions.
-
-### Target
-
-`SeriousDlqin2yrs` is 1 if the borrower was 90 days or more past due within two years, and 0 otherwise. 10,026 of the 150,000 borrowers (6.68%) are positive: the classes are strongly imbalanced.
-
-### Evaluation metrics
-
-Notebook: `02_feature_engineering.ipynb`, section 1.
-
-Accuracy is useless here: predicting "no default" for everybody gives 93%. The main metric is PR-AUC (average precision). It measures how many of the borrowers that the model ranks as risky actually default, and a random model scores the default rate, 0.067.
-
-ROC-AUC is the secondary metric. With so few defaulters it looks too optimistic. Its false positive rate is divided by a very large number of good customers, and thousands of them flagged by mistake barely move it. We keep it because it is the standard in credit scoring and the metric of the Kaggle competition.
-
-F1 needs a cutoff, and a cutoff mixes two questions: how well the model ranks borrowers and where the line is drawn. At the default cutoff of 0.5, F1 would put Naive Bayes first among the candidates, only because that model pushes its probabilities to 0 or 1 (`03_modeling.ipynb`, section 4). We compare models with PR-AUC, and compute F1, precision and recall only for the final model, with a cutoff chosen on train.
-
-We do not resample the minority class, because the outputs would stop being probabilities of default. Class weights are tried as a hyperparameter instead.
+Provisions need calibrated probabilities, so we do not resample the minority class: training on artificially balanced data would raise every predicted probability. Class weights have the same effect and are only tried as a hyperparameter.
 
 ## 4. Exploratory data analysis
 
-Notebook: `01_EDA.ipynb`. Each section of the notebook ends with its conclusions and the action we take. Every default rate behind a decision comes with its 95% confidence interval (Wilson), and the claims about missing values are tested.
+The full analysis is in `01_EDA.ipynb`. Every default rate behind a decision comes with its 95% confidence interval (Wilson).
 
-### Main findings
+`MonthlyIncome` is missing in 19.8% of the rows, and `NumberOfDependents` is always missing with it. These borrowers default 5.6% against 7.0%, and the chi-square test rejects that income is missing at random (p ≈ 2e-16). Both variables are imputed with the training median, and the indicators `income_missing` and `dependents_missing` keep the information.
 
-- Duplicates: 609 duplicated rows (0.41%). We keep them: with no customer ID they look like different people with very simple profiles.
-- Missing values: `MonthlyIncome` is missing in 19.82% of the rows and `NumberOfDependents` in 2.62%, always inside the missing incomes. Borrowers without income default 5.61% (95% interval 5.36% to 5.88%), against 6.95% (6.81% to 7.09%) with income. The chi-square test rejects independence (p ≈ 2e-16): income is not missing completely at random. Both variables are imputed with the training median and marked with an indicator.
-- Errors: there is one age of 0. The codes 96 and 98 in the three late-payment counters (269 rows, default rate 54.7%, interval 48.7% to 60.5%) are replaced by missing values and marked with `late_code_flag`. `DebtRatio` holds a debt amount instead of a ratio when the income is missing or below 100 (32,008 rows), so it is set to missing there.
-- Outliers: the IQR rule flags every late payment and every family with three dependents, and we do not use it alone. Utilization above 10 is treated as an error (241 rows) and marked with `util_error_flag`. With a median imputation, those rows would fall where the default rate is 2.7%, while theirs is 7.05%. Incomes below 100 default 3.69% (2.99% to 4.54%) against 7.01%, and are marked with `low_income_flag`. The extreme values of `DebtRatio` and `MonthlyIncome` are real: they are capped at the 99th percentile after the split, and income also gets a logarithm. Counts and ages over 100 are kept.
-- After cleaning: the maximum of the late-payment counters drops from 98 to 13, 11 and 17, the maximum utilization from 50,708 to 8.85, and the 99th percentile of `DebtRatio` from 4,979 to 2.02, which leaves a single population. Income keeps its skewness (114) until the cap and the logarithm.
-- Relationship with the target: the late-payment counters, utilization and age are the strongest variables. One late payment of 90 days or more raises the default rate from 4.6% to 33.7%. Real estate loans have a U-shaped relationship with default, with intervals that do not overlap: 8.3% with none, 5.3% with one and 17.9% with six or more. Open credit lines have a decreasing relationship that flattens: 25.6% with none, 5.6% at the minimum and below 7.5% after it. The initial submission called it a U, and finer groups show it is not.
-- Collinearity: the three late-payment counters correlate at 0.98 to 0.99 because of the codes 96 and 98, and at 0.22 to 0.31 without them, so the three stay. The highest correlation between other variables is 0.61 (`DebtRatio` and real estate loans).
+Some values are errors. The codes 96 and 98 in the late-payment counters (269 rows, with a default rate of 54.7%) and utilization above 10 (241 rows, up to 50,708) are set to missing, imputed and marked with `late_code_flag` and `util_error_flag`. `DebtRatio` holds a debt amount instead of a ratio when income is missing or below 100 (32,008 rows), and is set to missing there. There is also one age of 0.
 
-### Before and after the split
+Other extreme values are real. Incomes below 100 default 3.7% against 7.0%, and keep their value with `low_income_flag`. `DebtRatio` and `MonthlyIncome` are capped at the 99th percentile learned on train, and income gets a logarithm. The 609 duplicated rows (0.4%) stay: with no customer ID, they look like different people with simple profiles. The fixed rules and the five indicators are applied in `src/cleaning.py`, and medians and percentiles are learned on the training set only, inside the pipeline (section 5).
 
-Rules with a fixed threshold (an age below 18, the codes 96 and 98, utilization above 10, an income below 100) and the five indicators are applied in the EDA and saved in `src/cleaning.py`. Transformations that learn a value from the data (median imputation, capping at the 99th percentile, the logarithm of income after capping) are fitted on the training set only, inside the modelling pipeline (section 5).
+The late-payment counters, utilization and age are the strongest variables. One payment 90 days late raises the default rate from 4.6% to 33.7%. Real estate loans have a U-shaped relationship with default: 8.3% with none, 5.3% with one and 17.9% with six or more, with intervals that do not overlap. Open credit lines have a decreasing relationship that flattens, and not the U that the initial submission described. The three late-payment counters correlate at 0.98 or more only because of the codes 96 and 98. Without them the correlation is 0.22 to 0.31, and the three stay.
 
-### Feature vector after the EDA
-
-The EDA leaves 15 features: the 10 original variables and 5 indicators. Each indicator marks rows whose value is replaced, because the replacement (a median) would otherwise hide that those rows behave differently. `clean_data` in `src/cleaning.py` produces the indicators and the fixed-rule corrections.
-
-| Feature | Origin | Treatment after the split (fitted on train) |
-|---|---|---|
-| `RevolvingUtilizationOfUnsecuredLines` | original | median imputation of the 241 values above 10 |
-| `age` | original | median imputation of the age of 0 |
-| `NumberOfTime30-59DaysPastDueNotWorse` | original | median imputation of the 96/98 codes |
-| `NumberOfTime60-89DaysPastDueNotWorse` | original | median imputation of the 96/98 codes |
-| `NumberOfTimes90DaysLate` | original | median imputation of the 96/98 codes |
-| `DebtRatio` | original | median imputation where it holds an amount, cap at the 99th percentile |
-| `MonthlyIncome` | original | median imputation, cap at the 99th percentile, log(1 + x) |
-| `NumberOfOpenCreditLinesAndLoans` | original | cap at the 99th percentile for linear models only |
-| `NumberRealEstateLoansOrLines` | original | cap at the 99th percentile for linear models only |
-| `NumberOfDependents` | original | median imputation |
-| `income_missing` | indicator | income missing (29,731 rows) |
-| `dependents_missing` | indicator | dependents missing (3,924 rows, all inside the missing incomes) |
-| `late_code_flag` | indicator | codes 96/98 in the late-payment counters (269 rows) |
-| `util_error_flag` | indicator | utilization above 10 (241 rows) |
-| `low_income_flag` | indicator | declared income below 100, 0 included (2,277 rows) |
-
-Section 6.1 adds four engineered variables, and section 6.2 tests removing `dependents_missing`, which adds little beyond `income_missing`. The final model uses 19 features.
+The EDA leaves 15 features: the 10 original variables and the five indicators. Section 6.1 adds four engineered variables, and the final model uses 19.
 
 ## 5. Dataset partition and evaluation protocol
 
