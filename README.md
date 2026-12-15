@@ -131,7 +131,7 @@ The model uses 15 features: the 10 original variables and 5 indicators created i
 | `util_error_flag` | indicator | utilization above 10 (241 rows) |
 | `low_income_flag` | indicator | declared income below 100, 0 included (2,277 rows) |
 
-The feature selection of the final submission may drop some of them. In particular `dependents_missing` adds little beyond `income_missing`.
+Section 7.2 tests removing `dependents_missing`, which adds little beyond `income_missing`. The score does not improve, so the 15 variables stay.
 
 ### Approach, metrics and validation
 
@@ -204,7 +204,9 @@ With the four variables together, the cross-validated PR-AUC rises from 0.378 to
 
 ### 7.2 Feature selection
 
-_Pending._
+Notebook: `04_final_evaluation.ipynb`, section 1.
+
+We tested three changes to the 19 features (the 15 of the EDA and the 4 of section 7.1) with the same folds, fold by fold. Removing `dependents_missing` does not change the logistic regression and lowers gradient boosting by 0.0006, so it stays. PCA before the logistic regression lowers its PR-AUC by 0.003 with 15 components and by 0.011 with 5, and its components would hide which variable drives each decision. Distances to eight k-means clusters do not help the logistic regression and lower gradient boosting by 0.003. t-SNE has no `transform` for new borrowers, so it can only be used to plot. The final model uses the 19 features.
 
 ## 8. Base model and candidate algorithms
 
@@ -232,15 +234,48 @@ We choose `HistGradientBoostingClassifier` for tuning, with the random forest as
 
 ## 9. Hyperparameter selection
 
-_Pending._
+Notebook: `04_final_evaluation.ipynb`, section 2.
+
+The searches of unit 5 run on train with the same 5 folds and PR-AUC as the score. The logistic regression gets a full grid over C and the class weights (8 combinations). Gradient boosting gets a random search of 40 combinations over the learning rate, the number of leaves, the minimum leaf size, the L2 penalty, the share of features per split and the class weights, because with six hyperparameters a random search covers the space better than a coarse grid of the same cost. The random forest, the slowest model, gets a small grid over the leaf size and the class weights.
+
+| Model | Best combination | PR-AUC (CV) | PR-AUC on train folds |
+|---|---|---|---|
+| Logistic regression | C = 0.1, balanced class weights | 0.388 | 0.388 |
+| Random forest | min leaf 50, no class weights | 0.397 | 0.443 |
+| Gradient boosting | learning rate 0.024, 15 leaves, min leaf 20, no class weights | 0.401 | 0.433 |
+
+Tuning changes each score by less than 0.002, so the default values were already close to the best for these data. In gradient boosting it reduces overfitting: the gap between training and validation folds falls from 0.06 to 0.03. Gradient boosting beats the other two models in all five folds and is the final model. Its score is the best of 40 tries on the same folds, so it is slightly optimistic; section 10 gives the test result.
 
 ## 10. Final training and evaluation
 
-_Pending (`04_final_evaluation.ipynb`)._
+Notebook: `04_final_evaluation.ipynb`, sections 3 to 6.
+
+The search refits the chosen gradient boosting on the whole training set (120,000 borrowers). The test set (30,000) is used once, after every decision was taken. The tuned logistic regression is scored next to it as the interpretable reference, and nothing is chosen from its test score.
+
+| | PR-AUC | ROC-AUC |
+|---|---|---|
+| Gradient boosting, cross-validation on train | 0.401 | |
+| Gradient boosting, test | 0.406 | 0.869 |
+| Gradient boosting, test without the 520 rows copied in train | 0.405 | 0.868 |
+| Logistic regression, test | 0.399 | 0.864 |
+
+The test score matches the cross-validation estimate, so the search did not overfit the folds, and the rows with a copy in train do not inflate it. Public solutions of the Kaggle competition report a ROC-AUC of 0.866 and 0.867 on its private leaderboard [15][16]; that test set is different from ours, so the comparison is only a reference. The logistic regression stays 0.007 below in PR-AUC, half of the gap measured in cross-validation.
+
+Decision threshold. The cutoff is the one with the highest F1 on the out-of-fold probabilities of train: 0.21. On test it flags 8.7% of the borrowers and catches 51% of the defaulters (recall), and 40% of the flagged borrowers default (precision), for an F1 of 0.45. Train gave almost the same values. This cutoff weighs a missed default and a rejected good customer equally; with the bank's loss per default and margin per loan it would be set from those costs.
+
+Calibration. In ten bins of predicted probability the observed default rate matches the prediction, up to the riskiest tenth (about 37% predicted and observed). The Brier score is 0.049, against 0.062 for always predicting the default rate. The probabilities can be used as the PD of the provisions.
+
+Interpretability. With the methods of unit 6, the three late-payment counters and utilization carry most of the model: shuffling the 90-day counter lowers the test PR-AUC by 0.12. Age comes next; income, dependents and the EDA indicators add little. The partial dependence plots agree with the EDA: the probability rises from about 5% with no payment 90 days late to about 35% with two, grows with utilization, is highest under 30, and real estate loans keep a mild U. SHAP explains single decisions: a flagged test borrower gets a probability of 0.76, against a mean of 0.07, mostly because of three payments 90 days late and a utilization above 100%.
 
 ## 11. Conclusions
 
-_Pending._
+A gradient boosting model estimates the probability of serious delinquency in the next two years with a PR-AUC of 0.406 on unseen borrowers, six times the 0.067 of a model without information, and a ROC-AUC of 0.869. Its probabilities are calibrated, so the bank can use them for IFRS 9 provisions. With a cutoff of 0.21 it flags 9% of the applicants and catches half of the defaults.
+
+Most of the signal comes from past behaviour: the three late-payment counters and the utilization of revolving credit. Age adds some; income, dependents and the EDA indicators add little. From the logistic regression with the 15 variables (0.378 in cross-validation) to the tuned gradient boosting (0.401), the four new features, the algorithm and the tuning add about 0.02 of PR-AUC. With ten variables and no payment history beyond the counters, the data sets the ceiling.
+
+The gain of gradient boosting over the logistic regression is small (0.007 on test). The bank has two defensible options: the logistic regression, the method behind the scorecards that regulators already know, or gradient boosting with a SHAP explanation of every rejection, which gives the principal reasons that ECOA requires (section 1). We recommend gradient boosting for its better ranking of the riskiest borrowers, on condition that the bank documents and validates those explanations, as the AI Act requires for a high-risk system.
+
+The limitations of section 2 remain. The model learns from accepted borrowers only, so it is valid for a population like that one. There are no dates, so its stability over time could not be tested. The data is from around 2011 and its origin is unknown. Before using it, the bank would have to validate it on its own recent applications and set the cutoff from its real costs.
 
 ## 12. Notebooks and code
 
@@ -251,6 +286,7 @@ Notebooks are numbered in the order they have to be run.
 | `notebooks/01_EDA.ipynb` | Exploratory data analysis: inspection, distributions, missing values, errors, outliers, distributions after cleaning, relationship with the target, final feature vector |
 | `notebooks/02_feature_engineering.ipynb` | Approach and metrics, partition, preprocessing pipeline, evaluation protocol, transformations |
 | `notebooks/03_modeling.ipynb` | Base model, candidate algorithms, comparison with cross-validation on train, PR and ROC curves, F1 at the default and at the best cutoff |
+| `notebooks/04_final_evaluation.ipynb` | Feature selection, hyperparameter search, final training, single evaluation on test, decision threshold, calibration, permutation importance, partial dependence and SHAP |
 | `src/cleaning.py` | `clean_data` and `load_clean_data`: the fixed-rule cleaning and the five indicators decided in `01_EDA` |
 | `src/modeling.py` | `split_data`, `Preprocessor`, `make_model`, `evaluate`, `oof_proba`, `threshold_metrics`, `best_f1_threshold`: the partition, preprocessing, evaluation and decision cutoff shared by notebooks 02 to 04 |
 | `src/features.py` | `make_features_step` and the 13 candidate variables of section 6 of notebook 02, with the 4 kept in `KEPT` |
@@ -277,7 +313,8 @@ X_train, X_test, y_train, y_test = split_data(df)
 ├── notebooks/
 │   ├── 01_EDA.ipynb
 │   ├── 02_feature_engineering.ipynb
-│   └── 03_modeling.ipynb
+│   ├── 03_modeling.ipynb
+│   └── 04_final_evaluation.ipynb
 └── src/
     ├── __init__.py
     ├── cleaning.py
@@ -289,7 +326,7 @@ To reproduce the analysis:
 
 1. Download `cs-training.csv` from the Kaggle competition (you need to accept its rules) and save it in `data/`. The contents of that folder are excluded in `.gitignore`.
 2. Create an environment with Python 3.11 or later and install the pinned versions: `pip install -r requirements.txt`. The notebooks were run end to end with Python 3.13 and these versions.
-3. Run the notebooks in order from the `notebooks/` folder (Restart & Run All).
+3. Run the notebooks in order from the `notebooks/` folder (Restart & Run All). Notebook 04 runs the hyperparameter searches and takes about 20 minutes on a laptop.
 
 ## Sources
 
@@ -307,3 +344,5 @@ To reproduce the analysis:
 12. Kozodoi et al., Shallow self-learning for reject inference in credit scoring (2019): https://arxiv.org/abs/1909.06108
 13. Kaggle, Give Me Some Credit, data and rules: https://www.kaggle.com/competitions/GiveMeSomeCredit
 14. CFPB, Withdrawn guidance (Circular 2022-03 withdrawn on 12 May 2025): https://www.consumerfinance.gov/compliance/guidance/withdrawn-guidance/
+15. adelra, Codes for Kaggle competition "Give me some credit" (private leaderboard AUC 0.866): https://github.com/adelra/kaggle_credit
+16. keithqu, Credit Risk Predictions (private leaderboard AUC 0.866752): https://nbviewer.jupyter.org/format/script/github/keithqu/dsp/blob/master/credit%20risk/Credit%20Risk%20Predictions.ipynb
