@@ -161,7 +161,9 @@ Notebook: `02_feature_engineering.ipynb`, section 1.
 
 The bank uses the probability of default to rank applicants and to compute provisions, so we compare models by how well they rank borrowers. The decision threshold is set at the end.
 
-Accuracy is not useful: predicting "no default" for everybody gives 93%. The main metric is PR-AUC, which only rewards finding the defaulters; a random model scores the default rate, 0.067. ROC-AUC is the secondary metric because it is the standard in credit scoring and the metric of the Kaggle competition. Precision, recall and calibration are computed only for the final model, with a threshold chosen on train.
+Accuracy is not useful: predicting "no default" for everybody gives 93%. The main metric is PR-AUC (average precision), which only rewards finding the defaulters; a random model scores the default rate, 0.067. The course notes on logistic regression (notebook 2.2) recommend it over ROC-AUC for heavily imbalanced data, where ROC-AUC can look too optimistic. ROC-AUC is the secondary metric because it is the standard in credit scoring and the metric of the Kaggle competition.
+
+The course uses F1 for imbalanced data, but F1 depends on a cutoff. At the default cutoff of 0.5 it would rank Naive Bayes first among the candidates, only because that model pushes its probabilities to 0 or 1 (`03_modeling.ipynb`, section 4). F1, precision, recall and calibration are therefore computed only for the final model, with a cutoff chosen on train.
 
 We don't resample the minority class, because the model's outputs would stop being probabilities of default. Class weights are tried as a hyperparameter instead.
 
@@ -213,20 +215,20 @@ The base model is a logistic regression with standardised features and capped co
 | Model | PR-AUC | ROC-AUC | PR-AUC on train folds | Fit time per fold (s) |
 |---|---|---|---|---|
 | No-skill | 0.067 | 0.500 | 0.067 | 0.1 |
-| Logistic regression (base) | 0.387 | 0.856 | 0.388 | 0.3 |
-| Decision tree (default) | 0.119 | 0.610 | 1.000 | 1 |
-| Decision tree (min leaf 100) | 0.370 | 0.836 | 0.428 | 0.7 |
-| Random forest (default) | 0.346 | 0.835 | 0.999 | 12 |
-| Random forest (min leaf 20) | 0.396 | 0.862 | 0.504 | 10 |
-| Gradient boosting | 0.397 | 0.864 | 0.432 | 16 |
-| Hist gradient boosting | 0.401 | 0.864 | 0.458 | 1 |
-| Naive Bayes | 0.342 | 0.850 | 0.342 | 0.1 |
+| Logistic regression (base) | 0.387 | 0.856 | 0.388 | 0.4 |
+| Decision tree (default) | 0.119 | 0.610 | 1.000 | 1.2 |
+| Decision tree (min leaf 100) | 0.370 | 0.836 | 0.428 | 0.9 |
+| Random forest (default) | 0.346 | 0.835 | 0.999 | 13 |
+| Random forest (min leaf 20) | 0.396 | 0.862 | 0.504 | 12 |
+| Gradient boosting | 0.397 | 0.864 | 0.432 | 18 |
+| Hist gradient boosting | 0.401 | 0.864 | 0.458 | 1.2 |
+| Naive Bayes | 0.342 | 0.850 | 0.342 | 0.2 |
 
 With default parameters the decision tree and the random forest grow until each leaf holds one borrower and memorise the training data. A minimum leaf size fixes most of it, so we report both versions; the rest of the tuning is in section 9.
 
 Gradient boosting comes first. `HistGradientBoostingClassifier` beats the logistic regression in all five folds, by 0.007 to 0.021 in PR-AUC, and the random forest in four of five. Its gain is in the riskiest borrowers, where a bank rejects applications. Naive Bayes gives a probability of practically 1 to more than 10,000 borrowers with repeated late payments, of whom only 38% default, because it treats the counters, their logarithms and `late_severity` as independent evidence of the same behaviour.
 
-We choose `HistGradientBoostingClassifier` for tuning, with the random forest as the alternative. It has the best score and fits ten times faster than the other two ensembles, so the hyperparameter search can be wider. Its gain over the logistic regression is modest (0.014 in PR-AUC), so the logistic regression stays as the interpretable reference. The single tree and Naive Bayes are discarded.
+We choose `HistGradientBoostingClassifier` for tuning, with the random forest as the alternative. It has the best score and fits several times faster than the other two ensembles, so the hyperparameter search can be wider. Its gain over the logistic regression is modest (0.014 in PR-AUC), so the logistic regression stays as the interpretable reference. The single tree and Naive Bayes are discarded.
 
 ## 9. Hyperparameter selection
 
@@ -248,9 +250,9 @@ Notebooks are numbered in the order they have to be run.
 |---|---|
 | `notebooks/01_EDA.ipynb` | Exploratory data analysis: inspection, distributions, missing values, errors, outliers, distributions after cleaning, relationship with the target, final feature vector |
 | `notebooks/02_feature_engineering.ipynb` | Approach and metrics, partition, preprocessing pipeline, evaluation protocol, transformations |
-| `notebooks/03_modeling.ipynb` | Base model, candidate algorithms, comparison with cross-validation on train, PR and ROC curves |
+| `notebooks/03_modeling.ipynb` | Base model, candidate algorithms, comparison with cross-validation on train, PR and ROC curves, F1 at the default and at the best cutoff |
 | `src/cleaning.py` | `clean_data` and `load_clean_data`: the fixed-rule cleaning and the five indicators decided in `01_EDA` |
-| `src/modeling.py` | `split_data`, `Preprocessor`, `make_model`, `evaluate`, `oof_proba`: the partition, preprocessing and evaluation shared by notebooks 02 to 04 |
+| `src/modeling.py` | `split_data`, `Preprocessor`, `make_model`, `evaluate`, `oof_proba`, `threshold_metrics`, `best_f1_threshold`: the partition, preprocessing, evaluation and decision cutoff shared by notebooks 02 to 04 |
 | `src/features.py` | `make_features_step` and the 13 candidate variables of section 6 of notebook 02, with the 4 kept in `KEPT` |
 
 Every notebook from 02 on starts with:
