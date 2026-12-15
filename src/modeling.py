@@ -23,6 +23,7 @@ Rule: X_test and y_test are not used until notebook 04 (final evaluation).
 import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.metrics import f1_score, precision_recall_curve, precision_score, recall_score
 from sklearn.model_selection import (StratifiedKFold, cross_val_predict,
                                      cross_validate, train_test_split)
 from sklearn.pipeline import make_pipeline
@@ -146,3 +147,25 @@ def oof_proba(model, X, y):
     """Out-of-fold probabilities on train (same folds), for PR and ROC curves."""
     return cross_val_predict(model, X, y, cv=cv_folds(), method="predict_proba",
                              n_jobs=-1)[:, 1]
+
+
+# 4. Decision threshold
+def threshold_metrics(y, proba, threshold):
+    """F1, precision and recall when borrowers with proba >= threshold are flagged."""
+    pred = (proba >= threshold).astype(int)
+    return {"threshold": threshold,
+            "f1": f1_score(y, pred),
+            "precision": precision_score(y, pred, zero_division=0),
+            "recall": recall_score(y, pred)}
+
+
+def best_f1_threshold(y, proba):
+    """Cutoff that maximises F1 on (y, proba), with its F1, precision and recall.
+
+    Choose it on the out-of-fold probabilities of train (oof_proba), never on
+    the test set: the cutoff is one more value learned from the data.
+    """
+    precision, recall, thresholds = precision_recall_curve(y, proba)
+    f1 = 2 * precision * recall / np.clip(precision + recall, 1e-12, None)
+    best = np.argmax(f1[:-1])    # the last point of the curve has no threshold
+    return threshold_metrics(y, proba, thresholds[best])
