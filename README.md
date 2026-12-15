@@ -45,7 +45,7 @@ Any model we propose must therefore be explainable at the level of the individua
   - The bins are designed by an analyst, usually with ad hoc or expert-driven procedures [10], and are often forced to be monotonic so that they are easy to explain. A forced monotonic binning would hide the U-shaped relationship we find between real estate loans and default (EDA, section 6.1).
   - Because the design is manual, rebuilding the scorecard when the population changes is slow.
 
-Machine learning models such as gradient boosting learn interactions and non-linear shapes directly from the data, without manual binning. Their weakness is the one regulators care about: they are harder to explain. For that reason the final submission will keep a logistic regression as the base model and will only prefer a more complex model if its gain justifies the loss of interpretability.
+Machine learning models such as gradient boosting learn interactions and non-linear shapes directly from the data, without manual binning. Their weakness is the one regulators care about: they are harder to explain. We therefore keep a logistic regression as the base model and only prefer a more complex model if its gain justifies the loss of interpretability (sections 8 to 11).
 
 Business decision supported by the model: who should be granted credit and on what terms, by estimating the probability that a customer will have a serious default in the next two years.
 
@@ -89,7 +89,7 @@ The CSV also carries a first column with the row number, which we drop.
 
 ### Disadvantages
 
-- There are only 10 variables, which limits feature engineering in the final submission.
+- There are only 10 variables, which limits feature engineering (section 7).
 - There are no categorical variables and no dates, so a temporal validation is not possible.
 - The origin is opaque: the institution, country, currency and observation dates are unknown.
 - The data is from around 2011, after the financial crisis, so customer behaviour and default rates may have changed.
@@ -131,7 +131,7 @@ The model uses 15 features: the 10 original variables and 5 indicators created i
 | `util_error_flag` | indicator | utilization above 10 (241 rows) |
 | `low_income_flag` | indicator | declared income below 100, 0 included (2,277 rows) |
 
-Section 7.2 tests removing `dependents_missing`, which adds little beyond `income_missing`. The score does not improve, so the 15 variables stay.
+Section 7.2 tests removing `dependents_missing`, which adds little beyond `income_missing`. The score does not improve, so the 15 variables stay. Section 7.1 adds four engineered variables, so the final model uses 19.
 
 ### Approach, metrics and validation
 
@@ -200,7 +200,7 @@ Four variables are kept:
 
 The other nine are dropped, because they repeat information that the models already have (indicators of any late payment, the log of the debt ratio), because the gain is below 0.001 or is not consistent across folds (debt payment, income per person, lines per year of age, age and dependents), or because they worsen the model (the interaction of utilization and late payments).
 
-With the four variables together, the cross-validated PR-AUC rises from 0.378 to 0.387 in the logistic regression and from 0.397 to 0.400 in gradient boosting. ROC-AUC does not change and the gap between the training and the validation score does not grow. The gain is modest: the original variables already carry most of the information, so we expect the choice of the model and its hyperparameters to matter more. Whether the final model uses these variables is decided in section 7.2, together with the algorithm.
+With the four variables together, the cross-validated PR-AUC rises from 0.378 to 0.387 in the logistic regression and from 0.397 to 0.400 in gradient boosting. ROC-AUC does not change and the gap between the training and the validation score does not grow. The gain is modest: the original variables already carry most of the information, so we expect the choice of the model and its hyperparameters to matter more. Whether the final model uses these variables is decided in section 7.2.
 
 ### 7.2 Feature selection
 
@@ -212,7 +212,7 @@ We tested three changes to the 19 features (the 15 of the EDA and the 4 of secti
 
 Notebook: `03_modeling.ipynb`.
 
-The base model is a logistic regression with standardised features and capped counts. It is the method behind the scorecards banks already use, so any other algorithm has to beat it to justify the loss of interpretability. The candidates are a decision tree, a random forest, gradient boosting (`GradientBoostingClassifier` and its faster version `HistGradientBoostingClassifier`) and Naive Bayes. We left kNN out because comparing every borrower with 96,000 others makes its cross-validation very slow. All models use the same pipeline, with the four variables of section 7.1, and the same 5-fold cross-validation on train.
+The base model is a logistic regression with standardised features and capped counts. It is the method behind the scorecards banks already use, so any other algorithm has to beat it to justify the loss of interpretability. The candidates are a decision tree, a random forest, gradient boosting (`GradientBoostingClassifier` and its faster version `HistGradientBoostingClassifier`) and Naive Bayes. We left kNN out of the comparison: it compares every borrower with 96,000 others, so its cross-validation takes minutes instead of seconds, and a separate test with k = 500 gave a PR-AUC of 0.386, the same as the logistic regression. All models use the same pipeline, with the four variables of section 7.1, and the same 5-fold cross-validation on train.
 
 | Model | PR-AUC | ROC-AUC | PR-AUC on train folds | Fit time per fold (s) |
 |---|---|---|---|---|
@@ -325,7 +325,7 @@ X_train, X_test, y_train, y_test = split_data(df)
 To reproduce the analysis:
 
 1. Download `cs-training.csv` from the Kaggle competition (you need to accept its rules) and save it in `data/`. The contents of that folder are excluded in `.gitignore`.
-2. Create an environment with Python 3.11 or later and install the pinned versions: `pip install -r requirements.txt`. The notebooks were run end to end with Python 3.13 and these versions.
+2. Create an environment with Python 3.11 or later and install the pinned versions: `pip install -r requirements.txt`. The notebooks were run end to end with Python 3.11.
 3. Run the notebooks in order from the `notebooks/` folder (Restart & Run All). Notebook 04 runs the hyperparameter searches and takes about 20 minutes on a laptop.
 
 ## Sources
