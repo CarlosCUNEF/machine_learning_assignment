@@ -1,6 +1,6 @@
 # Credit default prediction (Give Me Some Credit)
 
-Continuous assessment project for Machine Learning [P375], CUNEF Universidad. Final submission: business problem, data source, formulation, exploratory data analysis (EDA, corrected after the initial submission), approach and metrics, partition, feature engineering, model comparison, hyperparameter selection, final evaluation and conclusions.
+Final submission: business problem, data source, formulation, exploratory data analysis (EDA, corrected after the initial submission), approach and metrics, partition, feature engineering, model comparison, hyperparameter selection, final evaluation and conclusions.
 
 **Repository:** https://github.com/CarlosCUNEF/machine_learning_assignment
 
