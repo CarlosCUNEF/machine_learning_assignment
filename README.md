@@ -217,13 +217,13 @@ The base model is a logistic regression with standardised features and capped co
 | Model | PR-AUC | ROC-AUC | PR-AUC on train folds | Fit time per fold (s) |
 |---|---|---|---|---|
 | No-skill | 0.067 | 0.500 | 0.067 | 0.1 |
-| Logistic regression (base) | 0.387 | 0.856 | 0.388 | 0.4 |
-| Decision tree (default) | 0.119 | 0.610 | 1.000 | 1.2 |
-| Decision tree (min leaf 100) | 0.370 | 0.836 | 0.428 | 0.9 |
-| Random forest (default) | 0.346 | 0.835 | 0.999 | 13 |
-| Random forest (min leaf 20) | 0.396 | 0.862 | 0.504 | 12 |
-| Gradient boosting | 0.397 | 0.864 | 0.432 | 18 |
-| Hist gradient boosting | 0.401 | 0.864 | 0.458 | 1.2 |
+| Logistic regression (base) | 0.387 | 0.856 | 0.388 | 1.9 |
+| Decision tree (default) | 0.119 | 0.610 | 1.000 | 3.0 |
+| Decision tree (min leaf 100) | 0.370 | 0.836 | 0.428 | 0.6 |
+| Random forest (default) | 0.346 | 0.835 | 0.999 | 17 |
+| Random forest (min leaf 20) | 0.396 | 0.862 | 0.504 | 9 |
+| Gradient boosting | 0.397 | 0.864 | 0.432 | 17 |
+| Hist gradient boosting | 0.401 | 0.864 | 0.458 | 1.0 |
 | Naive Bayes | 0.342 | 0.850 | 0.342 | 0.2 |
 
 With default parameters the decision tree and the random forest grow until each leaf holds one borrower and memorise the training data. A minimum leaf size fixes most of it, so we report both versions; the rest of the tuning is in section 9.
