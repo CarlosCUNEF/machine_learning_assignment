@@ -206,7 +206,27 @@ _Pending._
 
 ## 8. Base model and candidate algorithms
 
-_Pending (Gregorio Atares, `03_modeling.ipynb`)._
+Notebook: `03_modeling.ipynb`.
+
+The base model is a logistic regression with standardised features and capped counts. It is the method behind the scorecards banks already use, so any other algorithm has to beat it to justify the loss of interpretability. The candidates are a decision tree, a random forest, gradient boosting (`GradientBoostingClassifier` and its faster version `HistGradientBoostingClassifier`) and Naive Bayes. We left kNN out because comparing every borrower with 96,000 others makes its cross-validation very slow. All models use the same pipeline, with the four variables of section 7.1, and the same 5-fold cross-validation on train.
+
+| Model | PR-AUC | ROC-AUC | PR-AUC on train folds | Fit time per fold (s) |
+|---|---|---|---|---|
+| No-skill | 0.067 | 0.500 | 0.067 | 0.1 |
+| Logistic regression (base) | 0.387 | 0.856 | 0.388 | 0.3 |
+| Decision tree (default) | 0.119 | 0.610 | 1.000 | 1 |
+| Decision tree (min leaf 100) | 0.370 | 0.836 | 0.428 | 0.7 |
+| Random forest (default) | 0.346 | 0.835 | 0.999 | 12 |
+| Random forest (min leaf 20) | 0.396 | 0.862 | 0.504 | 10 |
+| Gradient boosting | 0.397 | 0.864 | 0.432 | 16 |
+| Hist gradient boosting | 0.401 | 0.864 | 0.458 | 1 |
+| Naive Bayes | 0.342 | 0.850 | 0.342 | 0.1 |
+
+With default parameters the decision tree and the random forest grow until each leaf holds one borrower and memorise the training data. A minimum leaf size fixes most of it, so we report both versions; the rest of the tuning is in section 9.
+
+Gradient boosting comes first. `HistGradientBoostingClassifier` beats the logistic regression in all five folds, by 0.007 to 0.021 in PR-AUC, and the random forest in four of five. Its gain is in the riskiest borrowers, where a bank rejects applications. Naive Bayes gives a probability of practically 1 to more than 10,000 borrowers with repeated late payments, of whom only 38% default, because it treats the counters, their logarithms and `late_severity` as independent evidence of the same behaviour.
+
+We choose `HistGradientBoostingClassifier` for tuning, with the random forest as the alternative. It has the best score and fits ten times faster than the other two ensembles, so the hyperparameter search can be wider. Its gain over the logistic regression is modest (0.014 in PR-AUC), so the logistic regression stays as the interpretable reference. The single tree and Naive Bayes are discarded.
 
 ## 9. Hyperparameter selection
 
@@ -228,6 +248,7 @@ Notebooks are numbered in the order they have to be run.
 |---|---|
 | `notebooks/01_EDA.ipynb` | Exploratory data analysis: inspection, distributions, missing values, errors, outliers, distributions after cleaning, relationship with the target, final feature vector |
 | `notebooks/02_feature_engineering.ipynb` | Approach and metrics, partition, preprocessing pipeline, evaluation protocol, transformations |
+| `notebooks/03_modeling.ipynb` | Base model, candidate algorithms, comparison with cross-validation on train, PR and ROC curves |
 | `src/cleaning.py` | `clean_data` and `load_clean_data`: the fixed-rule cleaning and the five indicators decided in `01_EDA` |
 | `src/modeling.py` | `split_data`, `Preprocessor`, `make_model`, `evaluate`, `oof_proba`: the partition, preprocessing and evaluation shared by notebooks 02 to 04 |
 | `src/features.py` | `make_features_step` and the 13 candidate variables of section 6 of notebook 02, with the 4 kept in `KEPT` |
@@ -253,7 +274,8 @@ X_train, X_test, y_train, y_test = split_data(df)
 ├── data/            # empty in the repo: place cs-training.csv here
 ├── notebooks/
 │   ├── 01_EDA.ipynb
-│   └── 02_feature_engineering.ipynb
+│   ├── 02_feature_engineering.ipynb
+│   └── 03_modeling.ipynb
 └── src/
     ├── __init__.py
     ├── cleaning.py
